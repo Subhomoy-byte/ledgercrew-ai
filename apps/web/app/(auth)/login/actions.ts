@@ -3,12 +3,9 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export type AuthState = {
-  status: "idle" | "error" | "info";
-  message: string | null;
-};
-
-export const initialAuthState: AuthState = { status: "idle", message: null };
+// AuthState and its starting value live in ./auth-state: a "use server" file
+// may only export async functions.
+import type { AuthState } from "./auth-state";
 
 function readCredentials(formData: FormData) {
   const email = String(formData.get("email") || "").trim();

@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { signInAction, signUpAction, initialAuthState } from "./actions";
+import { signInAction, signUpAction } from "./actions";
+import { initialAuthState } from "./auth-state";
 import { createClient } from "@/lib/supabase/client";
 
 function GoogleIcon() {
