@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 // Routes anyone can visit without being logged in. Everything else is
 // protected by default — a new route added later is automatically guarded
@@ -19,10 +20,17 @@ function isPublicPath(pathname: string): boolean {
 function redirectTo(
   request: NextRequest,
   pathname: string,
-  cookieSource: NextResponse
+  cookieSource: NextResponse,
+  nextParam?: string
 ): NextResponse {
+  const dest = new URL(pathname, request.url);
   const url = request.nextUrl.clone();
-  url.pathname = pathname;
+  url.search = "";
+  url.pathname = dest.pathname;
+  url.search = dest.search;
+  if (nextParam) {
+    url.searchParams.set("next", nextParam);
+  }
   const redirect = NextResponse.redirect(url);
   // Carry over any session cookies Supabase just refreshed, so the
   // redirect itself doesn't drop a renewed token.
@@ -51,10 +59,12 @@ export async function middleware(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
+        const prevCookies = response.cookies.getAll();
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
         response = NextResponse.next({ request });
+        prevCookies.forEach((c) => response.cookies.set(c));
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         );
@@ -69,11 +79,18 @@ export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   if (!user && !isPublicPath(pathname)) {
-    return redirectTo(request, "/login", response);
+    const next = request.nextUrl.pathname + request.nextUrl.search;
+    return redirectTo(
+      request,
+      "/login",
+      response,
+      pathname !== "/dashboard" ? next : undefined
+    );
   }
 
   if (user && pathname === "/login") {
-    return redirectTo(request, "/dashboard", response);
+    const nextPath = safeNextPath(request.nextUrl.searchParams.get("next"));
+    return redirectTo(request, nextPath, response);
   }
 
   return response;

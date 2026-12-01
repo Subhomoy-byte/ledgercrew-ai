@@ -604,7 +604,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Document vault */}
-      <div className="rounded-[16px] border border-line bg-surface shadow-sm">
+      <div id="documents" className="rounded-[16px] border border-line bg-surface shadow-sm scroll-mt-24">
         <div className="flex items-start justify-between gap-3 border-b border-line px-[22px] py-[18px]">
           <div>
             <div className="mb-[3px] text-[11px] font-semibold uppercase tracking-wider text-ink-soft">

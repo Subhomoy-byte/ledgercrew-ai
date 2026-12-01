@@ -28,6 +28,9 @@ export function safeNextPath(
   try {
     const url = new URL(next, SAFE_BASE);
     if (url.origin !== SAFE_BASE) return fallback;
+    if (!url.pathname.startsWith("/") || url.pathname.startsWith("//")) {
+      return fallback;
+    }
     return url.pathname + url.search;
   } catch {
     return fallback;

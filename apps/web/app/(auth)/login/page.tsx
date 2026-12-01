@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { signInAction, signUpAction } from "./actions";
 import { initialAuthState } from "./auth-state";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 
 function GoogleIcon() {
@@ -44,14 +45,82 @@ const SUPABASE_CONFIGURED = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 );
 
-export default function LoginPage() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
-  const [googleBusy, setGoogleBusy] = useState(false);
+function AuthForm({
+  mode,
+  nextPath,
+}: {
+  mode: "signin" | "signup";
+  nextPath: string;
+}) {
   const [state, formAction, isPending] = useActionState(
     mode === "signin" ? signInAction : signUpAction,
     initialAuthState
   );
+
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="next" value={nextPath} />
+      <div className="mb-4">
+        <label htmlFor="email" className="mb-1.5 block text-xs text-ink-soft">
+          Email
+        </label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          required
+          placeholder="you@business.com"
+          className="w-full rounded-[10px] border border-line bg-bg px-3.5 py-3 text-[13.5px] text-ink outline-none transition focus:border-amber"
+        />
+      </div>
+      <div className="mb-4">
+        <label htmlFor="password" className="mb-1.5 block text-xs text-ink-soft">
+          Password
+        </label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          required
+          placeholder="••••••••"
+          className="w-full rounded-[10px] border border-line bg-bg px-3.5 py-3 text-[13.5px] text-ink outline-none transition focus:border-amber"
+        />
+      </div>
+
+      {state.status !== "idle" && state.message && (
+        <p
+          className={`mb-4 rounded-lg px-3.5 py-2.5 text-[12.5px] ${
+            state.status === "error"
+              ? "bg-red-soft text-red"
+              : "bg-green-soft text-green"
+          }`}
+        >
+          {state.message}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={isPending}
+        className="mt-1.5 w-full rounded-full bg-ink py-3.5 text-[13.5px] font-medium text-bg disabled:opacity-60"
+      >
+        {isPending
+          ? mode === "signin"
+            ? "Signing in…"
+            : "Creating account…"
+          : mode === "signin"
+            ? "Sign in"
+            : "Create account"}
+      </button>
+    </form>
+  );
+}
+
+export default function LoginPage() {
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [nextPath, setNextPath] = useState("/dashboard");
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const vantaRef = useRef<HTMLDivElement>(null);
@@ -72,7 +141,9 @@ export default function LoginPage() {
     setGoogleBusy(true);
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+      },
     });
     // On success the browser is already on its way to Google, so there is
     // nothing more to do here — only a failure to START sign-in comes back.
@@ -85,13 +156,16 @@ export default function LoginPage() {
   // The callback sends people back here with ?error=... if Google sign-in
   // didn't finish. Only known codes are shown, never arbitrary text.
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("error");
+    const params = new URLSearchParams(window.location.search);
+    setNextPath(safeNextPath(params.get("next")));
+    const code = params.get("error");
     if (code === "oauth_denied") setOauthNotice("Google sign-in was cancelled.");
     else if (code === "oauth_failed")
       setOauthNotice("Google sign-in didn't complete. Please try again.");
   }, []);
 
   useEffect(() => {
+    const card = cardRef.current;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
@@ -99,6 +173,15 @@ export default function LoginPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let vantaEffect: any = null;
     let cancelled = false;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+
+    function schedule(fn: () => void, delayMs: number) {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        fn();
+      }, delayMs);
+      timers.add(id);
+    }
 
     // ---- typed brand name, then the wave headline, then the typewriter subtitle ----
     function startWave() {
@@ -125,9 +208,9 @@ export default function LoginPage() {
         if (cancelled || !subRef.current) return;
         subRef.current.textContent = SUB_TEXT.slice(0, i);
         i++;
-        if (i <= SUB_TEXT.length) setTimeout(tick, 32);
+        if (i <= SUB_TEXT.length) schedule(tick, 32);
       };
-      setTimeout(tick, 150);
+      schedule(tick, 150);
     }
 
     function typeBrand() {
@@ -146,10 +229,10 @@ export default function LoginPage() {
         brandRef.current.textContent = main.slice(0, i);
         i++;
         if (i <= main.length) {
-          setTimeout(typeMain, 60);
+          schedule(typeMain, 60);
         } else {
           i = 0;
-          setTimeout(typeTag, 150);
+          schedule(typeTag, 150);
         }
       };
       const typeTag = () => {
@@ -157,13 +240,13 @@ export default function LoginPage() {
         brandRef.current.innerHTML = `${main}<span class="text-amber">${tag.slice(0, i)}</span>`;
         i++;
         if (i <= tag.length) {
-          setTimeout(typeTag, 60);
+          schedule(typeTag, 60);
         } else {
           startWave();
           typeSub();
         }
       };
-      setTimeout(typeMain, 300);
+      schedule(typeMain, 300);
     }
     typeBrand();
 
@@ -171,7 +254,6 @@ export default function LoginPage() {
     let rotX: ((v: number) => void) | null = null;
     let rotY: ((v: number) => void) | null = null;
     function handleMouseMove(e: MouseEvent) {
-      const card = cardRef.current;
       if (!card || !rotX || !rotY) return;
       const r = card.getBoundingClientRect();
       const px = (e.clientX - r.left) / r.width;
@@ -186,42 +268,53 @@ export default function LoginPage() {
       rotY?.(0);
     }
 
-    if (!reduceMotion && cardRef.current) {
-      cardRef.current.style.transformStyle = "preserve-3d";
-      rotX = gsap.quickTo(cardRef.current, "rotationX", { duration: 0.5, ease: "power3.out" });
-      rotY = gsap.quickTo(cardRef.current, "rotationY", { duration: 0.5, ease: "power3.out" });
-      cardRef.current.addEventListener("mousemove", handleMouseMove);
-      cardRef.current.addEventListener("mouseleave", handleMouseLeave);
+    if (!reduceMotion && card) {
+      card.style.transformStyle = "preserve-3d";
+      rotX = gsap.quickTo(card, "rotationX", { duration: 0.5, ease: "power3.out" });
+      rotY = gsap.quickTo(card, "rotationY", { duration: 0.5, ease: "power3.out" });
+      card.addEventListener("mousemove", handleMouseMove);
+      card.addEventListener("mouseleave", handleMouseLeave);
     }
 
     // ---- Vanta HALO glowing background ----
     async function initVanta() {
       if (reduceMotion || !vantaRef.current) return;
-      const THREE = await import("three");
-      const HALO = (await import("vanta/dist/vanta.halo.min")).default;
-      if (cancelled) return;
-      vantaEffect = HALO({
-        el: vantaRef.current,
-        THREE,
-        mouseControls: true,
-        touchControls: true,
-        gyroControls: false,
-        minHeight: 200,
-        minWidth: 200,
-        baseColor: 0xdf9e3d,
-        backgroundColor: 0x0c1210,
-        amplitudeFactor: 2.0,
-        size: 1.6,
-        xOffset: 0.1,
-      });
+      try {
+        const THREE = await import("three");
+        const HALO = (await import("vanta/dist/vanta.halo.min")).default;
+        if (cancelled || !vantaRef.current) return;
+        vantaEffect = HALO({
+          el: vantaRef.current,
+          THREE,
+          mouseControls: true,
+          touchControls: true,
+          gyroControls: false,
+          minHeight: 200,
+          minWidth: 200,
+          baseColor: 0xdf9e3d,
+          backgroundColor: 0x0c1210,
+          amplitudeFactor: 2.0,
+          size: 1.6,
+          xOffset: 0.1,
+        });
+      } catch {
+        // WebGL may be unavailable in headless or restricted environments.
+      }
     }
     initVanta();
 
     return () => {
       cancelled = true;
-      cardRef.current?.removeEventListener("mousemove", handleMouseMove);
-      cardRef.current?.removeEventListener("mouseleave", handleMouseLeave);
-      if (vantaEffect) vantaEffect.destroy();
+      timers.forEach((id) => clearTimeout(id));
+      timers.clear();
+      card?.removeEventListener("mousemove", handleMouseMove);
+      card?.removeEventListener("mouseleave", handleMouseLeave);
+      if (vantaEffect) {
+        vantaEffect.renderer?.dispose?.();
+        vantaEffect.bufferTarget?.dispose?.();
+        vantaEffect.bufferFeedback?.dispose?.();
+        vantaEffect.destroy?.();
+      }
     };
   }, []);
 
@@ -278,60 +371,7 @@ export default function LoginPage() {
           <span className="h-px flex-1 bg-line" />
         </div>
 
-        <form action={formAction}>
-          <div className="mb-4">
-            <label htmlFor="email" className="mb-1.5 block text-xs text-ink-soft">
-              Email
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              placeholder="you@business.com"
-              className="w-full rounded-[10px] border border-line bg-bg px-3.5 py-3 text-[13.5px] text-ink outline-none transition focus:border-amber"
-            />
-          </div>
-          <div className="mb-4">
-            <label htmlFor="password" className="mb-1.5 block text-xs text-ink-soft">
-              Password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              required
-              placeholder="••••••••"
-              className="w-full rounded-[10px] border border-line bg-bg px-3.5 py-3 text-[13.5px] text-ink outline-none transition focus:border-amber"
-            />
-          </div>
-
-          {state.status !== "idle" && state.message && (
-            <p
-              className={`mb-4 rounded-lg px-3.5 py-2.5 text-[12.5px] ${
-                state.status === "error"
-                  ? "bg-red-soft text-red"
-                  : "bg-green-soft text-green"
-              }`}
-            >
-              {state.message}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isPending}
-            className="mt-1.5 w-full rounded-full bg-ink py-3.5 text-[13.5px] font-medium text-bg disabled:opacity-60"
-          >
-            {isPending
-              ? mode === "signin"
-                ? "Signing in…"
-                : "Creating account…"
-              : mode === "signin"
-                ? "Sign in"
-                : "Create account"}
-          </button>
-        </form>
+        <AuthForm key={mode} mode={mode} nextPath={nextPath} />
 
         <button
           type="button"

@@ -80,35 +80,42 @@ export default function CrewPage() {
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    const cards = cardRefs.current.filter(Boolean);
-    if (cards.length) {
-      gsap.fromTo(
-        cards,
-        { opacity: 0, y: 14 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: reduceMotion ? 0 : 0.5,
-          stagger: reduceMotion ? 0 : 0.08,
-          ease: "power3.out",
-        }
-      );
-    }
-    const bars = barRefs.current.filter(Boolean);
-    if (bars.length) {
-      gsap.fromTo(
-        bars,
-        { scaleY: 0 },
-        {
-          scaleY: 1,
-          duration: reduceMotion ? 0 : 0.7,
-          stagger: reduceMotion ? 0 : 0.06,
-          delay: reduceMotion ? 0 : 0.15,
-          transformOrigin: "bottom",
-          ease: reduceMotion ? "power1.out" : "elastic.out(1,0.7)",
-        }
-      );
-    }
+    const ctx = gsap.context(() => {
+      const cards = cardRefs.current.filter(Boolean);
+      if (cards.length) {
+        gsap.fromTo(
+          cards,
+          { opacity: 0, y: 14 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: reduceMotion ? 0 : 0.5,
+            stagger: reduceMotion ? 0 : 0.08,
+            ease: "power3.out",
+          }
+        );
+      }
+      const bars = barRefs.current.filter(Boolean);
+      if (bars.length) {
+        gsap.fromTo(
+          bars,
+          { scaleY: 0 },
+          {
+            scaleY: 1,
+            duration: reduceMotion ? 0 : 0.7,
+            stagger: reduceMotion ? 0 : 0.06,
+            delay: reduceMotion ? 0 : 0.15,
+            transformOrigin: "bottom",
+            ease: reduceMotion ? "power1.out" : "elastic.out(1,0.7)",
+          }
+        );
+      }
+    });
+
+    return () => {
+      ctx.revert();
+      if (typeTimeout.current) clearTimeout(typeTimeout.current);
+    };
   }, []);
 
   function toggleCard(agent: Agent) {
@@ -186,12 +193,14 @@ export default function CrewPage() {
         </div>
         <div className="flex h-[180px] items-end gap-2.5 px-[22px] py-6">
           {FORECAST_BARS.map((h, i) => (
-            <div key={i} className="flex flex-1 flex-col items-center gap-2">
-              <div
-                ref={(el) => { barRefs.current[i] = el; }}
-                className="w-full rounded-t-md bg-green"
-                style={{ height: `${h}%` }}
-              />
+            <div key={i} className="flex h-full flex-1 flex-col items-center gap-2">
+              <div className="flex w-full flex-1 items-end">
+                <div
+                  ref={(el) => { barRefs.current[i] = el; }}
+                  className="w-full rounded-t-md bg-green"
+                  style={{ height: `${h}%` }}
+                />
+              </div>
               <div className="text-[11px] text-ink-soft">{FORECAST_LABELS[i]}</div>
             </div>
           ))}

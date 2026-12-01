@@ -21,10 +21,10 @@ const INVOICES: Invoice[] = [
 ];
 
 const STATUS_CLASS: Record<Invoice["status"], string> = {
-  Overdue: "bg-[#F3DED9] text-[#A63A2C]",
-  "Due Fri": "bg-[#F1E0BE] text-[#8A5B14]",
-  "Due 24 Sep": "bg-[#F1E0BE] text-[#8A5B14]",
-  Paid: "bg-[#DCEAE3] text-[#2F6B57]",
+  Overdue: "bg-red-soft text-red",
+  "Due Fri": "bg-amber-soft text-amber",
+  "Due 24 Sep": "bg-amber-soft text-amber",
+  Paid: "bg-green-soft text-green",
 };
 
 export default function LedgerPage() {
@@ -34,20 +34,23 @@ export default function LedgerPage() {
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    const rows = rowsRef.current.filter(Boolean);
-    if (rows.length) {
-      gsap.fromTo(
-        rows,
-        { opacity: 0, x: -12 },
-        {
-          opacity: 1,
-          x: 0,
-          duration: reduceMotion ? 0 : 0.45,
-          stagger: reduceMotion ? 0 : 0.05,
-          ease: "power3.out",
-        }
-      );
-    }
+    const ctx = gsap.context(() => {
+      const rows = rowsRef.current.filter(Boolean);
+      if (rows.length) {
+        gsap.fromTo(
+          rows,
+          { opacity: 0, x: -12 },
+          {
+            opacity: 1,
+            x: 0,
+            duration: reduceMotion ? 0 : 0.45,
+            stagger: reduceMotion ? 0 : 0.05,
+            ease: "power3.out",
+          }
+        );
+      }
+    });
+    return () => ctx.revert();
   }, []);
 
   return (
@@ -56,13 +59,13 @@ export default function LedgerPage() {
       <p className="mb-7 text-sm text-ink-soft">Every invoice, in one place.</p>
 
       <div className="overflow-hidden rounded-[16px] border border-line shadow-sm">
-        <table className="w-full border-collapse bg-[#FFFDF6] text-[#1D1B14]">
+        <table className="w-full border-collapse bg-surface text-ink">
           <thead>
             <tr>
               {["Invoice", "Client", "Amount", "Status", "Age"].map((h) => (
                 <th
                   key={h}
-                  className="border-b border-[#E4DBBF] px-[22px] py-3 pb-[10px] text-left text-xs font-medium text-[#8A8168]"
+                  className="border-b border-line px-[22px] py-3 pb-[10px] text-left text-xs font-medium text-ink-soft"
                 >
                   {h}
                 </th>
@@ -74,7 +77,7 @@ export default function LedgerPage() {
               <tr
                 key={inv.id}
                 ref={(el) => { rowsRef.current[i] = el; }}
-                className="border-b border-[#EFE9D3] transition-colors last:border-b-0 hover:bg-[#FBF6E7]"
+                className="border-b border-line transition-colors last:border-b-0 hover:bg-surface-2/60"
               >
                 <td className="px-[22px] py-[13px] text-[13.5px]">{inv.id}</td>
                 <td className="px-[22px] py-[13px] text-[13.5px]">{inv.client}</td>

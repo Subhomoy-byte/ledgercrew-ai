@@ -48,7 +48,17 @@ export default function DashboardLayout({
   const [themeIcon, setThemeIcon] = useState<string | null>(null);
 
   useEffect(() => {
-    setThemeIcon(isEffectivelyDark(getStoredTheme()) ? "☀️" : "🌙");
+    const syncIcon = () => {
+      setThemeIcon(isEffectivelyDark(getStoredTheme()) ? "☀️" : "🌙");
+    };
+    syncIcon();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    window.addEventListener("lc-theme-change", syncIcon);
+    mq.addEventListener("change", syncIcon);
+    return () => {
+      window.removeEventListener("lc-theme-change", syncIcon);
+      mq.removeEventListener("change", syncIcon);
+    };
   }, []);
 
   function toggleTheme() {
@@ -58,19 +68,25 @@ export default function DashboardLayout({
   }
 
   useEffect(() => {
-    const activeTab = tabRefs.current[pathname];
+    const matchedTab = TABS.find(
+      (tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`)
+    );
+    const activeTab = matchedTab ? tabRefs.current[matchedTab.href] : null;
     const container = tabsRef.current;
     const indicator = indicatorRef.current;
     if (!activeTab || !container || !indicator) return;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    gsap.to(indicator, {
-      x: activeTab.offsetLeft,
-      width: activeTab.offsetWidth,
-      duration: reduceMotion ? 0 : 0.45,
-      ease: "power3.out",
-    });
+    const ctx = gsap.context(() => {
+      gsap.to(indicator, {
+        x: activeTab.offsetLeft,
+        width: activeTab.offsetWidth,
+        duration: reduceMotion ? 0 : 0.45,
+        ease: "power3.out",
+      });
+    }, tabsRef);
+    return () => ctx.revert();
   }, [pathname]);
 
   return (
@@ -87,7 +103,8 @@ export default function DashboardLayout({
             style={{ width: 0 }}
           />
           {TABS.map((tab) => {
-            const active = pathname === tab.href;
+            const active =
+              pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             return (
               <Link
                 key={tab.href}
@@ -113,9 +130,12 @@ export default function DashboardLayout({
         >
           {themeIcon ?? " "}
         </button>
-        <button className="rounded-full bg-ink px-[18px] py-2.5 text-[13.5px] font-medium text-bg">
+        <Link
+          href="/profile#documents"
+          className="rounded-full bg-ink px-[18px] py-2.5 text-[13.5px] font-medium text-bg"
+        >
           Upload invoice
-        </button>
+        </Link>
       </nav>
 
       <div className="flex flex-wrap gap-2.5 border-b border-line px-6 py-3 sm:px-11">

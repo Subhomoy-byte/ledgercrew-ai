@@ -29,6 +29,9 @@ export function applyTheme(choice: ThemeChoice, persist: boolean) {
       // localStorage unavailable — theme still applies for this session
     }
   }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("lc-theme-change"));
+  }
 }
 
 export function isEffectivelyDark(choice: ThemeChoice): boolean {

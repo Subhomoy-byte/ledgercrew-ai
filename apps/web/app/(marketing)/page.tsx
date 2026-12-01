@@ -38,42 +38,48 @@ export default function LandingPage() {
     let vantaEffect: any = null;
     let cancelled = false;
 
-    if (heroRef.current) {
-      gsap.from(heroRef.current, {
-        opacity: 0,
-        y: 24,
-        duration: reduceMotion ? 0 : 0.9,
-        ease: "power3.out",
-        delay: reduceMotion ? 0 : 0.2,
-      });
-    }
+    const ctx = gsap.context(() => {
+      if (heroRef.current) {
+        gsap.from(heroRef.current, {
+          opacity: 0,
+          y: 24,
+          duration: reduceMotion ? 0 : 0.9,
+          ease: "power3.out",
+          delay: reduceMotion ? 0 : 0.2,
+        });
+      }
+    });
 
     async function initVanta() {
       if (reduceMotion || !vantaRef.current) return;
-      const THREE = await import("three");
-      const HALO = (await import("vanta/dist/vanta.halo.min")).default;
-      if (cancelled) return;
-      vantaEffect = HALO({
-        el: vantaRef.current,
-        THREE,
-        mouseControls: true,
-        touchControls: true,
-        gyroControls: false,
-        minHeight: 200,
-        minWidth: 200,
-        baseColor: 0xdf9e3d,
-        backgroundColor: 0x0c1210,
-        amplitudeFactor: 1.6,
-        size: 1.4,
-        xOffset: 0.05,
-      });
+      try {
+        const THREE = await import("three");
+        const HALO = (await import("vanta/dist/vanta.halo.min")).default;
+        if (cancelled || !vantaRef.current) return;
+        vantaEffect = HALO({
+          el: vantaRef.current,
+          THREE,
+          mouseControls: true,
+          touchControls: true,
+          gyroControls: false,
+          minHeight: 200,
+          minWidth: 200,
+          baseColor: 0xdf9e3d,
+          backgroundColor: 0x0c1210,
+          amplitudeFactor: 1.6,
+          size: 1.4,
+          xOffset: 0.05,
+        });
+      } catch {
+        // WebGL unavailable or Vanta initialization failed — fallback to dark hero bg
+      }
     }
     initVanta();
 
     const revealEls = document.querySelectorAll(".reveal");
     const io = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry, i) => {
+        entries.forEach((entry) => {
           if (entry.isIntersecting) {
             entry.target.classList.add("reveal-in");
             io.unobserve(entry.target);
@@ -89,7 +95,17 @@ export default function LandingPage() {
 
     return () => {
       cancelled = true;
-      if (vantaEffect) vantaEffect.destroy();
+      ctx.revert();
+      if (vantaEffect) {
+        try {
+          vantaEffect.bufferTarget?.dispose?.();
+          vantaEffect.bufferFeedback?.dispose?.();
+          vantaEffect.renderer?.dispose?.();
+          vantaEffect.destroy?.();
+        } catch {
+          // ignore WebGL cleanup errors
+        }
+      }
       io.disconnect();
     };
   }, []);
@@ -110,26 +126,26 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      <section className="relative flex min-h-[92vh] items-center overflow-hidden">
+      <section className="relative flex min-h-[92vh] items-center overflow-hidden bg-[#0c1210] text-[#FAFAF7]">
         <div ref={vantaRef} className="absolute inset-0 z-0 opacity-90" />
         <div ref={heroRef} className="relative z-[1] mx-auto max-w-[720px] px-8 py-20 text-center">
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[12.5px] text-ink-soft">
+          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#101312]/80 px-3.5 py-1.5 text-[12.5px] text-[#C9C4B8]">
             🟢 Free while you&apos;re getting started
           </div>
           <h1 className="mb-[22px] font-serif text-[34px] font-semibold leading-[1.08] tracking-tight sm:text-[58px]">
             Five agents. One ledger.{" "}
             <em className="text-amber not-italic">Nobody chases payments alone anymore.</em>
           </h1>
-          <p className="mx-auto mb-[34px] max-w-[52ch] text-[17px] text-ink-soft">
+          <p className="mx-auto mb-[34px] max-w-[52ch] text-[17px] text-[#C9C4B8]">
             LedgerCrew reads your invoices, files your GST paperwork, and
             chases late payers — while you get a two-line brief each morning
             instead of a stack of admin.
           </p>
           <div className="flex flex-wrap justify-center gap-3.5">
-            <a href="/login" className="rounded-full bg-ink px-[26px] py-[14px] text-[14.5px] font-medium text-bg">
+            <a href="/login" className="rounded-full bg-[#FAFAF7] px-[26px] py-[14px] text-[14.5px] font-medium text-[#07090A]">
               Get started free
             </a>
-            <a href="#crew" className="rounded-full border border-line px-[26px] py-[14px] text-[14.5px] font-medium">
+            <a href="#crew" className="rounded-full border border-white/25 px-[26px] py-[14px] text-[14.5px] font-medium text-[#FAFAF7] transition hover:border-amber">
               See it work →
             </a>
           </div>

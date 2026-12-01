@@ -38,36 +38,39 @@ export default function CollectionsPage() {
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    const stages = stageRefs.current.filter(Boolean);
-    if (stages.length) {
-      gsap.fromTo(
-        stages,
-        { opacity: 0, y: 12 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: reduceMotion ? 0 : 0.5,
-          stagger: reduceMotion ? 0 : 0.15,
-          delay: reduceMotion ? 0 : 0.1,
-          ease: "power3.out",
-        }
-      );
-    }
-    const lines = lineRefs.current.filter(Boolean);
-    if (lines.length) {
-      gsap.fromTo(
-        lines,
-        { scaleY: 0 },
-        {
-          scaleY: 1,
-          duration: reduceMotion ? 0 : 0.5,
-          stagger: reduceMotion ? 0 : 0.15,
-          delay: reduceMotion ? 0 : 0.25,
-          transformOrigin: "top",
-          ease: "power3.out",
-        }
-      );
-    }
+    const ctx = gsap.context(() => {
+      const stages = stageRefs.current.filter(Boolean);
+      if (stages.length) {
+        gsap.fromTo(
+          stages,
+          { opacity: 0, y: 12 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: reduceMotion ? 0 : 0.5,
+            stagger: reduceMotion ? 0 : 0.15,
+            delay: reduceMotion ? 0 : 0.1,
+            ease: "power3.out",
+          }
+        );
+      }
+      const lines = lineRefs.current.filter(Boolean);
+      if (lines.length) {
+        gsap.fromTo(
+          lines,
+          { scaleY: 0 },
+          {
+            scaleY: 1,
+            duration: reduceMotion ? 0 : 0.5,
+            stagger: reduceMotion ? 0 : 0.15,
+            delay: reduceMotion ? 0 : 0.25,
+            transformOrigin: "top",
+            ease: "power3.out",
+          }
+        );
+      }
+    });
+    return () => ctx.revert();
   }, []);
 
   return (

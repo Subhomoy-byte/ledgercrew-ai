@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import gsap from "gsap";
 import { applyTheme, getStoredTheme, type ThemeChoice } from "@/lib/theme";
 import { signOutAction, deleteAccountAction } from "./actions";
@@ -152,36 +152,106 @@ const TEAM = [
   { initials: "RK", name: "Riya Kapoor", role: "Accountant" },
 ];
 
+const SETTINGS_KEY = "lc-settings";
+
+type LocalSettings = {
+  approveBeforeSend: boolean;
+  whatsAppNumber: string;
+  voiceLanguage: string;
+  dailyBrief: boolean;
+  urgentAlerts: boolean;
+  weeklyDigest: boolean;
+};
+
+const DEFAULT_SETTINGS: LocalSettings = {
+  approveBeforeSend: true,
+  whatsAppNumber: "+91 98XXX-XXXXX",
+  voiceLanguage: "English",
+  dailyBrief: true,
+  urgentAlerts: true,
+  weeklyDigest: false,
+};
+
 export default function SettingsPage() {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<ThemeChoice>("system");
-  const [approveBeforeSend, setApproveBeforeSend] = useState(true);
-  const [dailyBrief, setDailyBrief] = useState(true);
-  const [urgentAlerts, setUrgentAlerts] = useState(true);
-  const [weeklyDigest, setWeeklyDigest] = useState(false);
+  const [settings, setSettings] = useState<LocalSettings>(DEFAULT_SETTINGS);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isSigningOut, startSignOutTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     setTheme(getStoredTheme());
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const cards = document.querySelectorAll(".glass-card");
-    if (cards.length) {
-      gsap.fromTo(
-        cards,
-        { opacity: 0, y: 18 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: reduceMotion ? 0 : 0.55,
-          stagger: reduceMotion ? 0 : 0.1,
-          ease: "power3.out",
-        }
-      );
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<LocalSettings>;
+        setSettings({
+          approveBeforeSend:
+            typeof parsed.approveBeforeSend === "boolean"
+              ? parsed.approveBeforeSend
+              : DEFAULT_SETTINGS.approveBeforeSend,
+          whatsAppNumber:
+            typeof parsed.whatsAppNumber === "string"
+              ? parsed.whatsAppNumber
+              : DEFAULT_SETTINGS.whatsAppNumber,
+          voiceLanguage:
+            typeof parsed.voiceLanguage === "string"
+              ? parsed.voiceLanguage
+              : DEFAULT_SETTINGS.voiceLanguage,
+          dailyBrief:
+            typeof parsed.dailyBrief === "boolean"
+              ? parsed.dailyBrief
+              : DEFAULT_SETTINGS.dailyBrief,
+          urgentAlerts:
+            typeof parsed.urgentAlerts === "boolean"
+              ? parsed.urgentAlerts
+              : DEFAULT_SETTINGS.urgentAlerts,
+          weeklyDigest:
+            typeof parsed.weeklyDigest === "boolean"
+              ? parsed.weeklyDigest
+              : DEFAULT_SETTINGS.weeklyDigest,
+        });
+      }
+    } catch {
+      // Ignore malformed or unavailable localStorage
     }
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ctx = gsap.context(() => {
+      const cards = rootRef.current?.querySelectorAll(".glass-card");
+      if (cards && cards.length) {
+        gsap.fromTo(
+          cards,
+          { opacity: 0, y: 18 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: reduceMotion ? 0 : 0.55,
+            stagger: reduceMotion ? 0 : 0.1,
+            ease: "power3.out",
+          }
+        );
+      }
+    }, rootRef);
+    return () => ctx.revert();
   }, []);
+
+  function updateSetting<K extends keyof LocalSettings>(key: K, value: LocalSettings[K]) {
+    setSettings((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      } catch {
+        // localStorage unavailable — setting still updates in memory
+      }
+      return next;
+    });
+  }
 
   function chooseTheme(choice: ThemeChoice) {
     applyTheme(choice, true);
@@ -189,9 +259,19 @@ export default function SettingsPage() {
   }
 
   function handleLogout() {
-    setLogoutOpen(false);
-    startSignOutTransition(() => {
-      signOutAction();
+    setLogoutError(null);
+    startSignOutTransition(async () => {
+      try {
+        await signOutAction();
+      } catch (err) {
+        const digest = (err as { digest?: string } | null)?.digest;
+        if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) {
+          throw err;
+        }
+        setLogoutError(
+          err instanceof Error ? err.message : "Could not log out. Please try again."
+        );
+      }
     });
   }
 
@@ -206,7 +286,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div
           className="absolute -left-16 -top-20 h-72 w-72 rounded-full opacity-20 blur-[90px]"
@@ -250,20 +330,27 @@ export default function SettingsPage() {
         <SettingRow
           title="Approve before send"
           desc="Collections drafts wait for your sign-off instead of sending automatically."
-          control={<Switch checked={approveBeforeSend} onChange={setApproveBeforeSend} />}
+          control={
+            <Switch
+              checked={settings.approveBeforeSend}
+              onChange={(v) => updateSetting("approveBeforeSend", v)}
+            />
+          }
         />
         <div className="border-b border-line/60 py-4">
           <label className="mb-1.5 block text-[13.5px] font-medium">WhatsApp intake number</label>
           <input
             type="text"
-            defaultValue="+91 98XXX-XXXXX"
+            value={settings.whatsAppNumber}
+            onChange={(e) => updateSetting("whatsAppNumber", e.target.value)}
             className="w-full max-w-xs rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-amber"
           />
         </div>
         <div className="pt-4">
           <label className="mb-1.5 block text-[13.5px] font-medium">Voice &amp; language</label>
           <select
-            defaultValue="English"
+            value={settings.voiceLanguage}
+            onChange={(e) => updateSetting("voiceLanguage", e.target.value)}
             className="w-full max-w-xs rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-amber"
           >
             <option>English</option>
@@ -278,17 +365,32 @@ export default function SettingsPage() {
         <SettingRow
           title="Daily business brief"
           desc="A two-line email summary each morning."
-          control={<Switch checked={dailyBrief} onChange={setDailyBrief} />}
+          control={
+            <Switch
+              checked={settings.dailyBrief}
+              onChange={(v) => updateSetting("dailyBrief", v)}
+            />
+          }
         />
         <SettingRow
           title="Urgent flags on WhatsApp"
           desc="Compliance issues and overdue escalations, sent immediately."
-          control={<Switch checked={urgentAlerts} onChange={setUrgentAlerts} />}
+          control={
+            <Switch
+              checked={settings.urgentAlerts}
+              onChange={(v) => updateSetting("urgentAlerts", v)}
+            />
+          }
         />
         <SettingRow
           title="Weekly digest"
           desc="A longer roundup every Monday."
-          control={<Switch checked={weeklyDigest} onChange={setWeeklyDigest} />}
+          control={
+            <Switch
+              checked={settings.weeklyDigest}
+              onChange={(v) => updateSetting("weeklyDigest", v)}
+            />
+          }
         />
       </SectionCard>
 
@@ -308,10 +410,16 @@ export default function SettingsPage() {
         </div>
         <button
           type="button"
+          onClick={() => setInviteOpen((v) => !v)}
           className="mt-4 rounded-full border border-line px-4 py-2 text-[13px] font-medium transition hover:border-amber"
         >
           + Invite team member
         </button>
+        {inviteOpen && (
+          <p className="mt-3 rounded-lg border border-line bg-surface-2/60 px-3.5 py-2.5 text-xs text-ink-soft">
+            Team invites aren&apos;t enabled yet — only your Owner and Accountant accounts currently have access.
+          </p>
+        )}
       </SectionCard>
 
       <div
@@ -347,8 +455,13 @@ export default function SettingsPage() {
         title="Log out of LedgerCrew?"
         desc="You'll need to sign in again to get back to your dashboard."
         confirmLabel={isSigningOut ? "Logging out…" : "Log out"}
+        error={logoutError}
+        busy={isSigningOut}
         onConfirm={handleLogout}
-        onCancel={() => setLogoutOpen(false)}
+        onCancel={() => {
+          setLogoutOpen(false);
+          setLogoutError(null);
+        }}
       />
       <ConfirmModal
         open={deleteOpen}

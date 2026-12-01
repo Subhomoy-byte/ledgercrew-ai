@@ -1,13 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteAccount, type DeletionDeps } from "@/lib/account-deletion";
 import { removeFolder } from "@/lib/storage-cleanup";
 import { AVATAR_BUCKET, DOCUMENT_BUCKET } from "@/lib/storage";
 
 export async function signOutAction() {
+  if (!isSupabaseConfigured()) redirect("/login");
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
@@ -55,6 +56,10 @@ function adminDeps(admin: AdminClient): DeletionDeps {
 }
 
 export async function deleteAccountAction(): Promise<{ error: string } | void> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Not connected to Supabase yet." };
+  }
+
   // Who is asking is decided by the verified session cookie — never by
   // anything the browser sends along with the request.
   const supabase = await createClient();
